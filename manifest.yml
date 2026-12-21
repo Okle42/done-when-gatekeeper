@@ -1,0 +1,115 @@
+modules:
+  jira:issuePanel:
+    - key: done-when-panel
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: Done-When Gatekeeper
+      icon: resource:static;icon.svg
+  rovo:agent:
+    - key: done-when-agent
+      name: Done-When Gatekeeper
+      description: Checks that a Jira work item says how "done" will be checked, its measured limits and what is out of scope, and drafts what is missing.
+      icon: resource:static;icon.svg
+      prompt: resource:prompts;agent.txt
+      conversationStarters:
+        - Is this issue ready to build?
+        - Draft the missing Done when for this issue
+        - Which open issues in this project are not ready?
+      actions:
+        - check-issue
+        - add-sections
+        - scan-project
+  action:
+    - key: check-issue
+      name: Check issue
+      function: check-issue-fn
+      actionVerb: GET
+      description: Checks one Jira issue for Done when, checkable criteria, measured limits, out of scope, why and open questions. Returns a score, a verdict, the problems found and drafts with blanks for the missing sections.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: The issue key, like ABC-123. Leave empty to use the issue in context.
+    - key: add-sections
+      name: Add sections to issue
+      function: add-sections-fn
+      actionVerb: UPDATE
+      description: Appends Why, Done when, Limits and Out of scope sections to the issue description, one bullet per line. Existing text is not changed. Only call after the user approves the text.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: The issue key, like ABC-123. Leave empty to use the issue in context.
+        doneWhen:
+          title: Done when
+          type: string
+          required: false
+          description: Acceptance checks, one per line.
+        limits:
+          title: Limits
+          type: string
+          required: false
+          description: Measured limits, one per line.
+        outOfScope:
+          title: Out of scope
+          type: string
+          required: false
+          description: Exclusions, one per line.
+        why:
+          title: Why
+          type: string
+          required: false
+          description: The goal this work serves.
+    - key: scan-project
+      name: Scan project
+      function: scan-project-fn
+      actionVerb: GET
+      description: Checks the open issues of a Jira project and lists them worst first, with the score and the missing sections of each.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The project key, like ABC. Leave empty to use the project in context.
+        maxResults:
+          title: Maximum issues
+          type: integer
+          required: false
+          description: How many open issues to check, 1 to 50. Default 20.
+  trigger:
+    - key: check-new-issues
+      function: on-issue-created-fn
+      events:
+        - avi:jira:created:issue
+      filter:
+        ignoreSelf: true
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: check-issue-fn
+      handler: index.checkIssueAction
+    - key: add-sections-fn
+      handler: index.addSectionsAction
+    - key: scan-project-fn
+      handler: index.scanProjectAction
+    - key: on-issue-created-fn
+      handler: index.onIssueCreated
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+  - key: static
+    path: static
+  - key: prompts
+    path: prompts
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+app:
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
