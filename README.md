@@ -51,8 +51,9 @@ score, and the agent uses the language model only for drafting. `npm test` runs 
 runner): the rules, the ADF handling, and the three action handlers with Jira faked.
 
 **Tested on a live Jira site:** the panel, the drafts, the project page, the trigger and the linked context.
-**Not yet run end to end:** the Rovo agent. Our test sites had no Rovo; the agent's actions share the code path
-of the panel and are covered by the unit tests.
+**Rovo agent, run in Rovo chat on a demo site:** `scan-project` and `check-issue` (same score for the same issue,
+see `media/09-rovo-scan-project.png` and `media/10-rovo-check-issue.png`). **Not yet run through the agent:**
+`add-sections` writing to an issue; it shares the panel's tested code path and the unit tests.
 
 ## Install (judges)
 

@@ -70,9 +70,13 @@ The live runs caught three bugs that the unit tests had missed, each fixed the s
 2. A full score showed as "99+".
 3. Drafts appended with their blanks still empty scored 80, "Ready". Ready now requires that nothing is missing.
 
-**Not yet run end to end: the Rovo agent.** Our test sites had no Rovo, so we could not open a chat with it. The
-agent and its actions are deployed. The actions share the panel's code path, and they are covered by the unit
-tests.
+**The Rovo agent, in Rovo chat** (a Jira demo site with Rovo, Dec 22):
+- "Which open issues in project MSD are not ready?" ran `scan-project` and listed the three worst with their scores
+  and what each is missing.
+- "Check MSD-17 and draft the missing sections" ran `check-issue`: the same score (25) and the same missing sections
+  as the scan. It drafted *Why* and *Done when* from the issue and asked for the details it could not know.
+- Not yet run through the agent: `add-sections` writing to an issue. It uses the code path the panel's
+  *Add selected* button uses, which we tested live, and it is covered by the unit tests.
 
 ## Challenges
 - **Telling a vague criterion from a checkable one without a model.** We match vague words as whole words and
