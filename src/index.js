@@ -1,6 +1,6 @@
 import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
-import { checkIssue, SECTION_TITLES, SECTION_KEYS } from './checker.js';
+import { checkIssue, parseSections, SECTION_TITLES, SECTION_KEYS } from './checker.js';
 import { adfToText, appendToAdf, sectionAdf } from './adf.js';
 
 const LABEL = 'needs-done-when';
@@ -24,16 +24,55 @@ async function readJson(res, what) {
   return res.json();
 }
 
-async function getIssue(issueKey, { asApp = false } = {}) {
+const isDone = (status) => status?.statusCategory?.key === 'done';
+
+/** Read what surrounds the issue: parent, links, subtasks, comments, linked pages. Never fails the check. */
+async function readContext(issueKey, fields, asApp) {
+  const ctx = { parent: null, links: [], subtasks: [], comments: [], specLinks: [] };
+  const get = async (path, what) => readJson(await jira(asApp).requestJira(path, { headers: { Accept: 'application/json' } }), what);
+  try {
+    if (fields.parent?.key) {
+      const p = await get(route`/rest/api/3/issue/${fields.parent.key}?fields=summary,description`, `Reading parent ${fields.parent.key}`);
+      const text = adfToText(p.fields.description);
+      const { sections } = parseSections(text);
+      const firstLine = text.split('\n').map((l) => l.trim()).find(Boolean);
+      ctx.parent = { key: p.key, summary: p.fields.summary || '', why: sections.why.length ? sections.why : (firstLine ? [firstLine] : []) };
+    }
+  } catch (e) { console.warn(e.message); }
+  for (const link of fields.issuelinks || []) {
+    const other = link.inwardIssue || link.outwardIssue;
+    if (!other) continue;
+    const relation = link.inwardIssue ? link.type?.inward : link.type?.outward;
+    ctx.links.push({
+      key: other.key,
+      summary: other.fields?.summary || '',
+      status: other.fields?.status?.name || '',
+      done: isDone(other.fields?.status),
+      relation: relation || '',
+      blocksThis: !!link.inwardIssue && /blocked by|depends on/i.test(relation || ''),
+    });
+  }
+  ctx.subtasks = (fields.subtasks || []).map((t) => ({ key: t.key, summary: t.fields?.summary || '', done: isDone(t.fields?.status) }));
+  ctx.comments = (fields.comment?.comments || []).slice(-20).map((c) => ({ author: c.author?.displayName || '', text: adfToText(c.body) }));
+  try {
+    const remote = await get(route`/rest/api/3/issue/${issueKey}/remotelink`, `Reading links of ${issueKey}`);
+    ctx.specLinks = (remote || []).map((r) => ({ title: r.object?.title || r.object?.url || '', url: r.object?.url || '' })).filter((r) => r.url);
+  } catch (e) { console.warn(e.message); }
+  return ctx;
+}
+
+async function getIssue(issueKey, { asApp = false, withContext = true } = {}) {
   if (!ISSUE_KEY.test(String(issueKey || ''))) {
     throw new Error(`"${issueKey}" is not an issue key like ABC-123.`);
   }
   const res = await jira(asApp).requestJira(
-    route`/rest/api/3/issue/${issueKey}?fields=summary,description,issuetype,labels,status`,
+    route`/rest/api/3/issue/${issueKey}?fields=summary,description,issuetype,labels,status,parent,issuelinks,subtasks,comment`,
     { headers: { Accept: 'application/json' } },
   );
   const data = await readJson(res, `Reading ${issueKey}`);
+  const context = withContext ? await readContext(data.key, data.fields, asApp) : null;
   return {
+    context,
     key: data.key,
     summary: data.fields.summary || '',
     descriptionAdf: data.fields.description || null,
@@ -52,7 +91,7 @@ async function evaluate(issueKey, opts) {
 
 /** Append sections to the description; existing text is never rewritten. */
 async function appendSections(issueKey, sections, { asApp = false } = {}) {
-  const issue = await getIssue(issueKey, { asApp });
+  const issue = await getIssue(issueKey, { asApp, withContext: false });
   const blocks = [];
   const added = [];
   for (const key of SECTION_KEYS) {
@@ -107,6 +146,13 @@ function forAgent(issue, result) {
       .filter((c) => c.status === 'fail' || c.status === 'warn')
       .map((c) => ({ check: c.label, status: c.status, detail: c.detail, items: c.items })),
     currentDescription: issue.description.slice(0, 6000),
+    linkedContext: issue.context && {
+      parent: issue.context.parent,
+      links: issue.context.links,
+      subtasks: issue.context.subtasks,
+      comments: issue.context.comments.map((c) => ({ author: c.author, text: c.text.slice(0, 600) })),
+      linkedPages: issue.context.specLinks,
+    },
     draftsWithBlanks: result.suggestions,
   };
 }
@@ -127,6 +173,11 @@ resolver.define('apply', async ({ payload, context }) => {
   const sections = {};
   for (const key of SECTION_KEYS) sections[key] = payload?.sections?.[key] || [];
   return appendSections(issueKey, sections);
+});
+
+resolver.define('scan', async ({ context }) => {
+  const projectKey = context.extension?.project?.key;
+  return scanProject(projectKey, 50);
 });
 
 export const handler = resolver.getDefinitions();
@@ -166,7 +217,15 @@ export async function scanProjectAction(payload) {
   try {
     const projectKey = String(payload?.projectKey || payload?.context?.jira?.projectKey || '').trim().toUpperCase();
     if (!/^[A-Z][A-Z0-9_]+$/.test(projectKey)) return { error: 'Give a project key like ABC.' };
-    const max = Math.min(Math.max(Number(payload?.maxResults) || 20, 1), 50);
+    return await scanProject(projectKey, payload?.maxResults);
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+
+async function scanProject(projectKey, maxResults) {
+  {
+    const max = Math.min(Math.max(Number(maxResults) || 20, 1), 50);
     const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -183,12 +242,10 @@ export async function scanProjectAction(payload) {
     }).sort((a, b) => a.score - b.score);
     const notReady = rows.filter((r) => r.verdict !== 'ready').length;
     return { projectKey, checked: rows.length, notReady, worstFirst: rows };
-  } catch (e) {
-    return { error: e.message };
   }
 }
 
-// ---------- Trigger: check every new issue ----------
+// ---------- Trigger: check every new or edited issue ----------
 
 export async function onIssueCreated(event) {
   const issueKey = event?.issue?.key;

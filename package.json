@@ -5,7 +5,7 @@
   "description": "Forge app for Jira: checks that a work item says how done will be checked, its measured limits and what is out of scope, and drafts what is missing. Issue panel, Rovo agent and actions, and a trigger on new issues.",
   "license": "MIT",
   "scripts": {
-    "test": "node --test test/*.test.js",
+    "test": "node --test --experimental-test-module-mocks test/*.test.js",
     "lint": "forge lint"
   },
   "dependencies": {

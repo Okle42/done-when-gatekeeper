@@ -139,3 +139,48 @@ test('a failed check keeps an issue below ready even when the score is high', ()
   assert.equal(r.checks.find((c) => c.id === 'outOfScope').status, 'fail');
   assert.notEqual(r.verdict, 'ready');
 });
+
+test('a criterion with a number is not vague just because it says "handles"', () => {
+  const r = checkIssue({
+    summary: 'Export',
+    description: '### Why\nSupport loses time.\n### Done when\n- Export handles 10,000 rows in under 5 s, measured on the largest account\n- An unknown id returns 404\n### Limits\n- under 5 s measured on the largest account\n### Out of scope\n- PDF export',
+  });
+  assert.equal(r.checks.find((c) => c.id === 'checkable').status, 'pass');
+  assert.equal(r.verdict, 'ready');
+});
+
+test('Chinese headings are recognised', () => {
+  const r = checkIssue({
+    summary: '匯出',
+    description: '## 目的\n客服每張單花 10 分鐘找訂單。\n## 驗收條件\n- GET /orders/1 回傳 200 與狀態\n- 不存在的 id 回傳 404\n## 限制\n- p95 under 300 ms measured with 50 requests in flight\n## 不做\n- 編輯訂單',
+  });
+  assert.equal(r.checks.find((c) => c.id === 'doneWhen').status, 'pass');
+  assert.equal(r.checks.find((c) => c.id === 'outOfScope').status, 'pass');
+  assert.equal(r.checks.find((c) => c.id === 'why').status, 'pass');
+});
+
+test('linked context: Why inherited from the parent, blockers and comment questions are reported', () => {
+  const r = checkIssue({
+    summary: 'Order panel',
+    description: '### Done when\n- GET /orders/1 returns 200 with the status\n### Limits\n- p95 under 300 ms measured with 50 requests in flight\n### Out of scope\n- Editing orders',
+    context: {
+      parent: { key: 'DEMO-10', summary: 'Faster support', why: ['Support agents spend 10 minutes per ticket finding the order.'] },
+      links: [{ key: 'DEMO-11', summary: 'Orders API', status: 'In Progress', done: false, blocksThis: true }],
+      subtasks: [],
+      comments: [{ author: 'Ana', text: 'Which statuses do we show? TBD' }],
+      specLinks: [{ title: 'Order panel spec', url: 'https://example.com/spec' }],
+    },
+  });
+  assert.equal(r.checks.find((c) => c.id === 'why').status, 'pass');
+  assert.match(r.checks.find((c) => c.id === 'why').detail, /DEMO-10/);
+  assert.equal(r.checks.find((c) => c.id === 'blockers').status, 'warn');
+  assert.equal(r.checks.find((c) => c.id === 'open').status, 'warn');
+  assert.match(r.checks.find((c) => c.id === 'context').detail, /parent DEMO-10/);
+  assert.ok(!r.missing.includes('why'));
+});
+
+test('without context the scores of the demo issues do not change', () => {
+  const r = checkIssue({ summary: 'Make the export faster', description: 'Users complain the CSV export is slow. Make it faster and make sure it works properly with big accounts, etc.' });
+  assert.equal(r.score, 10);
+  assert.ok(!r.checks.some((c) => c.id === 'context'));
+});

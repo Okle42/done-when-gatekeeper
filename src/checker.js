@@ -16,10 +16,10 @@ export const SECTION_TITLES = {
 };
 
 const HEADING_PATTERNS = {
-  why: /^(why|goal|goals|problem|background|context|motivation|purpose|為什麼|目的|背景)\b/i,
-  doneWhen: /^(done when|done-when|acceptance criteria|acceptance|ac|definition of done|dod|success criteria|驗收條件|完成條件|驗收)\b/i,
-  limits: /^(limits?|constraints?|non-functional( requirements)?|nfrs?|performance|budgets?|上限|限制)\b/i,
-  outOfScope: /^(out of scope|out-of-scope|not in scope|non-goals?|won'?t do|not included|exclusions?|不做|範圍外)\b/i,
+  why: /^(why|goal|goals|problem|background|context|motivation|purpose|為什麼|目的|背景)(?![a-z])/i,
+  doneWhen: /^(done when|done-when|acceptance criteria|acceptance|ac|definition of done|dod|success criteria|驗收條件|完成條件|驗收)(?![a-z])/i,
+  limits: /^(limits?|constraints?|non-functional( requirements)?|nfrs?|performance|budgets?|上限|限制)(?![a-z])/i,
+  outOfScope: /^(out of scope|out-of-scope|not in scope|non-goals?|won'?t do|not included|exclusions?|不做|範圍外)(?![a-z])/i,
 };
 
 // Words that sound like a requirement but cannot be checked as written.
@@ -153,8 +153,13 @@ export function findLimits(text) {
     .filter((m) => /\d/.test(m));
 }
 
+// Words that are only vague when nothing measurable follows: "handles 10,000 rows in under 5 s" is checkable.
+const SOFT_WORDS = new Set(['handle', 'handles', 'support', 'supports', 'works', 'working', 'should work']);
+const MEASURABLE = new RegExp(String.raw`(\d[\d,.]*\s*${UNIT}\b|\b[1-5]\d\d\b)`, 'i');
+
 function criterionCheck(item) {
-  const vague = findVagueWords(item);
+  let vague = findVagueWords(item);
+  if (MEASURABLE.test(item)) vague = vague.filter((w) => !SOFT_WORDS.has(w));
   const observable = CHECKABLE_HINTS.test(item);
   return { text: item, vague, checkable: observable && vague.length === 0 };
 }
@@ -167,6 +172,8 @@ export function checkIssue(issue) {
   const summary = String(issue.summary || '').trim();
   const description = String(issue.description || '');
   const issueType = String(issue.issueType || 'Task');
+  const context = issue.context || null;
+  const parentWhy = (context?.parent?.why || []).filter(Boolean);
   const { sections, found } = parseSections(description);
   const allText = `${summary}\n${description}`;
   const checks = [];
@@ -234,14 +241,23 @@ export function checkIssue(issue) {
 
   // 5. Why.
   const soThat = /\bso that\b|\bin order to\b|\bbecause\b/i.test(allText);
+  const inheritsWhy = sections.why.length === 0 && !soThat && parentWhy.length > 0;
   if (sections.why.length > 0 || soThat) {
     add('why', 'Why', 'pass', 'The reason for the work is stated.');
+  } else if (inheritsWhy) {
+    add('why', 'Why', 'pass', `Inherited from the parent ${context.parent.key}: "${parentWhy[0].slice(0, 160)}"`);
   } else {
     add('why', 'Why', 'warn', 'No reason given. One line on which goal this serves lets the builder make the small calls right.');
   }
 
   // 6. Open questions.
   const open = description.split('\n').filter((l) => OPEN_QUESTION.test(l)).map((l) => l.trim());
+  // Questions left open in the comments count too: the ticket is not settled until they are ruled.
+  for (const c of context?.comments || []) {
+    for (const l of String(c.text || '').split('\n')) {
+      if (OPEN_QUESTION.test(l)) open.push(`In a comment by ${c.author || 'someone'}: ${l.trim()}`);
+    }
+  }
   if (open.length > 0) {
     add('open', 'No open questions', 'warn',
       `${open.length} open question(s). Rule each one, write the ruling down, and keep going.`,
@@ -257,7 +273,24 @@ export function checkIssue(issue) {
     add('size', 'One item, one job', 'pass', 'Small enough to accept in one review.');
   }
 
-  // 8. Blanks left from a draft.
+  // 8. Linked work that blocks this item (from issue links), and what context was read.
+  if (context) {
+    const blockers = (context.links || []).filter((l) => l.blocksThis && !l.done);
+    if (blockers.length > 0) {
+      add('blockers', 'Not blocked', 'warn',
+        `${blockers.length} linked item(s) block this one and are not done. Start after them, or agree what can start now.`,
+        { items: blockers.slice(0, 5).map((b) => ({ text: `${b.key} ${b.summary}`, vague: [], hint: `${b.status || 'open'}` })) });
+    }
+    const read = [];
+    if (context.parent) read.push(`parent ${context.parent.key}`);
+    if ((context.links || []).length) read.push(`${context.links.length} linked issue(s)`);
+    if ((context.subtasks || []).length) read.push(`${context.subtasks.length} subtask(s)`);
+    if ((context.comments || []).length) read.push(`${context.comments.length} comment(s)`);
+    if ((context.specLinks || []).length) read.push(`${context.specLinks.length} linked page(s): ${context.specLinks.slice(0, 2).map((l) => l.title).join(', ')}`);
+    add('context', 'Context read', 'info', read.length ? `Also read: ${read.join('; ')}.` : 'No parent, links, subtasks or comments to read.');
+  }
+
+  // 9. Blanks left from a draft.
   const blanks = (description.match(/_{2,}/g) || []).length;
   if (blanks > 0) {
     add('blanks', 'Blanks filled in', 'fail',
@@ -277,9 +310,21 @@ export function checkIssue(issue) {
     checks,
     sections,
     missing: SECTION_KEYS.filter((k) => !found[k] && sections[k].length === 0 &&
-      !(k === 'why' && soThat) && !(k === 'limits' && !mentionsLimit)),
-    suggestions: suggest({ summary, issueType, sections, checks, vagueQuality, limitNumbers }),
+      !(k === 'why' && (soThat || inheritsWhy)) && !(k === 'limits' && !mentionsLimit)),
+    suggestions: withContext(suggest({ summary, issueType, sections, checks, vagueQuality, limitNumbers }), context, parentWhy),
   };
+}
+
+// Drafts that use what the linked work already says, instead of a blank.
+function withContext(sugg, context, parentWhy) {
+  if (!context) return sugg;
+  const out = { ...sugg };
+  if (parentWhy.length > 0) out.why = []; // inherited, nothing to draft
+  const done = (context.links || []).filter((l) => l.blocksThis && !l.done);
+  if (done.length > 0 && (out.doneWhen || []).length > 0) {
+    out.doneWhen = [...out.doneWhen, `Checked after ${done.map((b) => b.key).join(', ')} ${done.length > 1 ? 'are' : 'is'} done, since this item builds on ${done.length > 1 ? 'them' : 'it'}.`];
+  }
+  return out;
 }
 
 const WEIGHTS = { doneWhen: 35, checkable: 20, limits: 15, outOfScope: 15, why: 10, open: 3, size: 2 };
