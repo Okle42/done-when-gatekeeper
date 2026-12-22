@@ -127,7 +127,7 @@ const App = () => {
         <Inline space="space.100" alignBlock="center" spread="space-between">
           <Inline space="space.100" alignBlock="center">
             <Lozenge appearance={v.appearance} isBold>{v.label}</Lozenge>
-            <Badge appearance={result.verdict === 'ready' ? 'added' : result.verdict === 'not-ready' ? 'removed' : 'default'}>{result.score}</Badge>
+            <Badge max={100} appearance={result.verdict === 'ready' ? 'added' : result.verdict === 'not-ready' ? 'removed' : 'default'}>{result.score}</Badge>
             <Text>/ 100</Text>
           </Inline>
           <LoadingButton appearance="subtle" isLoading={state.loading} onClick={() => load()}>Check again</LoadingButton>
