@@ -113,3 +113,29 @@ test('our own drafts never trip the vague-word check', () => {
     }
   }
 });
+
+test('drafts appended with blanks still empty are not ready', () => {
+  const r = checkIssue({
+    summary: 'Make the export faster',
+    description: [
+      'Users complain the CSV export is slow.',
+      '### Why', '- This serves ___ (goal or user), who today ___.',
+      '### Done when', '- Given ___, when ___, then ___ (the visible result).',
+      '- The check is written down: the command, page or test that shows it, and what it shows.',
+      '### Limits', '- Export of the largest account (20,000 rows) finishes in under 4 s, measured 5 runs in a row',
+      '### Out of scope', '- Changes outside ___ (component or folder).',
+    ].join('\n'),
+  });
+  assert.notEqual(r.verdict, 'ready');
+  assert.ok(r.score < 80);
+  assert.ok(r.checks.some((c) => c.id === 'blanks' && c.status === 'fail'));
+});
+
+test('a failed check keeps an issue below ready even when the score is high', () => {
+  const r = checkIssue({
+    summary: 'Order panel',
+    description: '### Why\nAgents lose 10 minutes per ticket.\n### Done when\n- GET /orders/1 returns 200 with the status\n- An unknown id returns 404\n### Limits\n- p95 under 300 ms measured with 50 requests in flight',
+  });
+  assert.equal(r.checks.find((c) => c.id === 'outOfScope').status, 'fail');
+  assert.notEqual(r.verdict, 'ready');
+});

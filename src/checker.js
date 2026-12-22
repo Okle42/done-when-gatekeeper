@@ -257,7 +257,17 @@ export function checkIssue(issue) {
     add('size', 'One item, one job', 'pass', 'Small enough to accept in one review.');
   }
 
-  const score = scoreChecks(checks);
+  // 8. Blanks left from a draft.
+  const blanks = (description.match(/_{2,}/g) || []).length;
+  if (blanks > 0) {
+    add('blanks', 'Blanks filled in', 'fail',
+      `${blanks} blank(s) (___) are still empty. Fill each one with a real value, or ask the agent to propose them.`);
+  }
+
+  // Ready means nothing is missing: a high score with a failed check or an empty blank is capped below it.
+  const blocked = checks.some((c) => c.status === 'fail');
+  let score = scoreChecks(checks);
+  if (blocked) score = Math.min(score, 79);
   const verdict = score >= 80 ? 'ready' : score >= 50 ? 'needs-work' : 'not-ready';
   return {
     summary,
