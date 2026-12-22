@@ -26,19 +26,17 @@ async function readJson(res, what) {
 
 const isDone = (status) => status?.statusCategory?.key === 'done';
 
-/** Read what surrounds the issue: parent, links, subtasks, comments, linked pages. Never fails the check. */
-async function readContext(issueKey, fields, asApp) {
+function parentInfo(key, summary, descriptionAdf) {
+  const text = adfToText(descriptionAdf);
+  const { sections } = parseSections(text);
+  const firstLine = text.split('\n').map((l) => l.trim()).find(Boolean);
+  return { key, summary: summary || '', why: sections.why.length ? sections.why : (firstLine ? [firstLine] : []) };
+}
+
+/** Context from the issue's own fields; the parent's description comes from `parents` (key -> info). */
+function contextFromFields(fields, parents = {}) {
   const ctx = { parent: null, links: [], subtasks: [], comments: [], specLinks: [] };
-  const get = async (path, what) => readJson(await jira(asApp).requestJira(path, { headers: { Accept: 'application/json' } }), what);
-  try {
-    if (fields.parent?.key) {
-      const p = await get(route`/rest/api/3/issue/${fields.parent.key}?fields=summary,description`, `Reading parent ${fields.parent.key}`);
-      const text = adfToText(p.fields.description);
-      const { sections } = parseSections(text);
-      const firstLine = text.split('\n').map((l) => l.trim()).find(Boolean);
-      ctx.parent = { key: p.key, summary: p.fields.summary || '', why: sections.why.length ? sections.why : (firstLine ? [firstLine] : []) };
-    }
-  } catch (e) { console.warn(e.message); }
+  if (fields.parent?.key) ctx.parent = parents[fields.parent.key] || { key: fields.parent.key, summary: fields.parent.fields?.summary || '', why: [] };
   for (const link of fields.issuelinks || []) {
     const other = link.inwardIssue || link.outwardIssue;
     if (!other) continue;
@@ -54,6 +52,20 @@ async function readContext(issueKey, fields, asApp) {
   }
   ctx.subtasks = (fields.subtasks || []).map((t) => ({ key: t.key, summary: t.fields?.summary || '', done: isDone(t.fields?.status) }));
   ctx.comments = (fields.comment?.comments || []).slice(-20).map((c) => ({ author: c.author?.displayName || '', text: adfToText(c.body) }));
+  return ctx;
+}
+
+/** Read what surrounds the issue: parent, links, subtasks, comments, linked pages. Never fails the check. */
+async function readContext(issueKey, fields, asApp) {
+  const get = async (path, what) => readJson(await jira(asApp).requestJira(path, { headers: { Accept: 'application/json' } }), what);
+  const parents = {};
+  try {
+    if (fields.parent?.key) {
+      const p = await get(route`/rest/api/3/issue/${fields.parent.key}?fields=summary,description`, `Reading parent ${fields.parent.key}`);
+      parents[p.key] = parentInfo(p.key, p.fields.summary, p.fields.description);
+    }
+  } catch (e) { console.warn(e.message); }
+  const ctx = contextFromFields(fields, parents);
   try {
     const remote = await get(route`/rest/api/3/issue/${issueKey}/remotelink`, `Reading links of ${issueKey}`);
     ctx.specLinks = (remote || []).map((r) => ({ title: r.object?.title || r.object?.url || '', url: r.object?.url || '' })).filter((r) => r.url);
@@ -231,13 +243,26 @@ async function scanProject(projectKey, maxResults) {
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({
         jql: `project = "${projectKey}" AND statusCategory != Done ORDER BY created DESC`,
-        fields: ['summary', 'description', 'issuetype'],
+        fields: ['summary', 'description', 'issuetype', 'parent', 'issuelinks', 'subtasks', 'comment'],
         maxResults: max,
       }),
     });
     const data = await readJson(res, `Searching ${projectKey}`);
+    // Parents' descriptions in one more search, so the scan scores like the panel does.
+    const parentKeys = [...new Set((data.issues || []).map((it) => it.fields.parent?.key).filter(Boolean))];
+    const parents = {};
+    if (parentKeys.length) {
+      try {
+        const pres = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+          method: 'POST',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jql: `key in (${parentKeys.join(',')})`, fields: ['summary', 'description'], maxResults: 50 }),
+        });
+        for (const p of (await readJson(pres, 'Reading parents')).issues || []) parents[p.key] = parentInfo(p.key, p.fields.summary, p.fields.description);
+      } catch (e) { console.warn(e.message); }
+    }
     const rows = (data.issues || []).map((it) => {
-      const r = checkIssue({ summary: it.fields.summary, description: adfToText(it.fields.description), issueType: it.fields.issuetype?.name });
+      const r = checkIssue({ summary: it.fields.summary, description: adfToText(it.fields.description), issueType: it.fields.issuetype?.name, context: contextFromFields(it.fields, parents) });
       return { issueKey: it.key, summary: it.fields.summary, score: r.score, verdict: r.verdict, missing: r.missing.map((k) => SECTION_TITLES[k]) };
     }).sort((a, b) => a.score - b.score);
     const notReady = rows.filter((r) => r.verdict !== 'ready').length;
