@@ -177,6 +177,7 @@ test('linked context: Why inherited from the parent, blockers and comment questi
   assert.equal(r.checks.find((c) => c.id === 'open').status, 'warn');
   assert.match(r.checks.find((c) => c.id === 'context').detail, /parent DEMO-10/);
   assert.ok(!r.missing.includes('why'));
+  assert.notEqual(r.verdict, 'ready', 'an open blocker keeps it from ready');
 });
 
 test('without context the scores of the demo issues do not change', () => {

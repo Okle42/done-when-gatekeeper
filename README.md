@@ -15,6 +15,11 @@ It reads a work item and checks for five things:
 
 It also flags open questions (`TBD`, `and/or`, `??`) and items too big to accept in one review.
 
+**It reads the context around the issue, not just its text:** the parent epic (a child item inherits its *Why*),
+issue links (an open *is blocked by* keeps it from *Ready*), subtasks, comments (a `TBD` left in a comment is an
+open question) and linked pages. *Ready to build* means it can start now: a failed check, an empty `___` blank or an
+open blocker keeps the score below 80.
+
 ## Where it comes from
 
 We ran a team of three AI coding agents (planner, builder, checker) on a four-stage build with no
@@ -34,13 +39,20 @@ work the same for human teams. This app turns them into a gate that sits on ever
   - `add-sections` (UPDATE) — appends the sections the user approved. The agent fills the `___`
     blanks from the issue's context and asks for values it cannot know, instead of inventing them.
   - `scan-project` (GET) — checks up to 50 open issues of a project and lists them worst first.
-- **Trigger** on `avi:jira:created:issue`: every new issue is checked. Items that are not ready get the
-  label `needs-done-when`, and the score is stored in the issue property `done-when-gatekeeper`, so
-  `labels = needs-done-when` finds the backlog that needs attention.
+- **Project page** *Done-When readiness* (`jira:projectPage`): how many open issues are ready to build, and the
+  rest worst first with what each is missing.
+- **Trigger** on `avi:jira:created:issue` and `avi:jira:updated:issue`: every new or edited issue is checked.
+  Items that are not ready get the label `needs-done-when` (removed once they are), and the score is stored in the
+  issue property `done-when-gatekeeper`, so `labels = needs-done-when` finds the backlog that needs attention.
+  Opening the panel records the result the same way.
 
 The checks are deterministic code (`src/checker.js`), not a prompt: the same issue always gets the same
-score, and the agent uses the language model only for drafting. The rules are tested with
-`npm test` (Node's built-in test runner).
+score, and the agent uses the language model only for drafting. `npm test` runs 23 tests (Node's built-in
+runner): the rules, the ADF handling, and the three action handlers with Jira faked.
+
+**Tested on a live Jira site:** the panel, the drafts, the project page, the trigger and the linked context.
+**Not yet run end to end:** the Rovo agent. Our test sites had no Rovo; the agent's actions share the code path
+of the panel and are covered by the unit tests.
 
 ## Install (judges)
 
@@ -61,7 +73,7 @@ Rovo must be enabled on the site for the agent. The panel and the trigger work w
 
 ```sh
 npm install
-npm test                 # checker rules
+npm test                 # rules, ADF, action handlers
 forge register           # once, sets app.id in manifest.yml
 forge deploy
 forge install --product jira --site <your-site>.atlassian.net
@@ -71,13 +83,14 @@ forge install --product jira --site <your-site>.atlassian.net
 
 | Path | What it is |
 |---|---|
-| `manifest.yml` | Modules: issue panel, Rovo agent, three actions, trigger |
+| `manifest.yml` | Modules: issue panel, project page, Rovo agent, three actions, trigger |
 | `src/checker.js` | The rules, scoring and drafts. No Forge imports |
 | `src/adf.js` | Reads the Jira description (ADF) as text and builds appended sections |
-| `src/index.js` | Resolver for the panel, action handlers, trigger |
-| `src/frontend/index.jsx` | The panel (UI Kit) |
+| `src/index.js` | Reads the issue and its context, resolver for the panel and project page, action handlers, trigger |
+| `src/frontend/index.jsx` | The issue panel (UI Kit) |
+| `src/frontend/project.jsx` | The project page (UI Kit) |
 | `prompts/agent.txt` | The agent's instructions |
-| `test/` | Tests for the rules and the ADF handling |
+| `test/` | Tests for the rules, the ADF handling and the action handlers |
 
 ## License
 

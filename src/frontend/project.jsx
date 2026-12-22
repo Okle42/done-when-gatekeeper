@@ -44,7 +44,7 @@ const App = () => {
   const ready = data.checked - data.notReady;
   return (
     <Stack space="space.200">
-      <Heading size="medium">Done-When Gatekeeper — {data.projectKey}</Heading>
+      <Heading size="medium">Open issues in {data.projectKey}</Heading>
       <Inline space="space.100" alignBlock="center" spread="space-between">
         <Text>
           <Strong>{ready} of {data.checked}</Strong> open issues are ready to build. The rest say less than someone else needs to build them and know when they are done. Worst first.

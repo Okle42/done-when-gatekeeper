@@ -297,8 +297,8 @@ export function checkIssue(issue) {
       `${blanks} blank(s) (___) are still empty. Fill each one with a real value, or ask the agent to propose them.`);
   }
 
-  // Ready means nothing is missing: a high score with a failed check or an empty blank is capped below it.
-  const blocked = checks.some((c) => c.status === 'fail');
+  // Ready means it can start now: a failed check, an empty blank or an open blocker keeps it below 80.
+  const blocked = checks.some((c) => c.status === 'fail' || c.id === 'blockers');
   let score = scoreChecks(checks);
   if (blocked) score = Math.min(score, 79);
   const verdict = score >= 80 ? 'ready' : score >= 50 ? 'needs-work' : 'not-ready';
