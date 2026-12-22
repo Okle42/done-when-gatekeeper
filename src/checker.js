@@ -302,12 +302,12 @@ export function suggest({ summary, issueType, sections, checks, vagueQuality, li
     if (type.includes('bug')) {
       out.doneWhen.push('The reproduction steps in this issue no longer reproduce the problem on ___ (environment).');
       out.doneWhen.push('A regression test that fails before the fix and passes after it is committed.');
-      out.doneWhen.push('Nothing else changes: the full test suite passes from a clean checkout.');
+      out.doneWhen.push('Nothing else changes: the full test suite passes from a fresh checkout.');
     } else {
       out.doneWhen.push(`Given ___, when ___, then ___ (the visible result of "${subject}").`);
       out.doneWhen.push('The check is written down: the command, page or test that shows it, and what it shows.');
       out.doneWhen.push('It holds for an empty input and for the largest allowed input (___).');
-      out.doneWhen.push('Someone other than the builder runs the check from a clean checkout and gets the same result.');
+      out.doneWhen.push('Someone other than the builder runs the check from a fresh checkout and gets the same result.');
     }
   } else {
     const checkable = checks.find((c) => c.id === 'checkable');

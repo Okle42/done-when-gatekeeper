@@ -101,3 +101,15 @@ test('ADF round trip: read lists and headings, append sections', () => {
   assert.equal(adfToText(appended).split('\n').pop(), '- auth');
   assert.equal(appendToAdf(null, sectionAdf('Why', ['x'])).content.length, 2);
 });
+
+test('our own drafts never trip the vague-word check', () => {
+  for (const issueType of ['Story', 'Bug']) {
+    const r = checkIssue({ summary: 'Add a report', issueType, description: '' });
+    for (const key of ['doneWhen', 'outOfScope', 'why']) {
+      for (const line of r.suggestions[key] || []) {
+        const hits = findVagueWords(line).filter((h) => !/report/i.test(h.word || h));
+        assert.equal(hits.length, 0, `${issueType}/${key}: ${line} -> ${JSON.stringify(hits)}`);
+      }
+    }
+  }
+});
