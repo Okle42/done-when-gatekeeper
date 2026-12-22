@@ -37,6 +37,15 @@ so the panel, the agent and the trigger give the same score for the same issue, 
 by tests. The language model is only used where it helps: turning the drafts into text that fits
 the issue.
 
+## Tested on a live Jira site
+On a Jira Cloud development site (Dec 22), with the three demo issues in `docs/demo-issues.md`:
+the panel scored them 10 (Not ready), 53 (Needs work) and 100 (Ready to build) — the same scores
+as the unit tests; the trigger labelled the first two `needs-done-when` and left the ready one
+alone; *Add selected to description* appended the drafts as ADF and the panel re-checked.
+The live run also caught two bugs that the unit tests had missed, both fixed the same hour:
+one of our own draft lines used the word "clean", which our checker then flagged as vague (a new
+test now runs every draft through the vague-word check), and a full score showed as "99+".
+
 ## Challenges
 - Telling a vague criterion from a checkable one without a model: we match vague words as whole
   words and require an observable result (a number, a status, a command, a visible state).
