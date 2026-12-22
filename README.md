@@ -44,10 +44,10 @@ score, and the agent uses the language model only for drafting. The rules are te
 
 ## Install (judges)
 
-1. Open the installation link from the submission and pick your Jira Cloud site.
-2. Open any issue. The **Done-When Gatekeeper** panel button is in the issue's panel area (above Activity);
-   click it to open the panel.
-3. For the agent: open Rovo chat in Jira and choose **Done-When Gatekeeper**, or type `/ai` in an issue
+1. Open the [installation link](https://developer.atlassian.com/console/install/5756c0c2-b7cb-4648-bd26-d27c1ce823b6?signature=AYABePYzC5A3nnAci%2B5sA6RwxWsAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBA6hTAYU5coIP0SeZtBdmtgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDE9by7QFoYYCUwFL2AIBEIA78AmzTKrT6SIrPOFASwI3YGIl2HRF7tHUb%2BpoVWLOJXDAhw%2FjSpaiBn%2F5TttzNbo%2BknyKm1EH6D%2BJYnAAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgF%2FzNh4l902j9EvVU%2FHSt%2BtAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMjgB3HJ5iwC4g9IO6AgEQgDv9YC7VnQpjzj9z9EojMxVWbIRGG0rcw1w4rLbikICsmYIxz56CkLuQkNQeETFC1eHMEcVPK3me8wP9ZwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAZwyCrO%2FnTRVesS9GOKne20AAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzY7qn%2FlzDIwuC%2FGH8CARCAO66LhDYNcbbBLkTr6XrRjI47t4zfrhYC9J6pNswoG4a7iOi7rGTawU9T%2BkoXZacst2j2xBguymil%2FLjVAgAAAAAMAAAQAAAAAAAAAAAAAAAAAFVC3ZMjNnGJTCpB%2FKYAVBX%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADIOkMUvgnbk6AzzFtGHKSzZvycwwmKhLbF4PvYKlGKbWAkwc5yfjSUJQ%2Bhhikfy%2FdFP7dOlP2rCx5xAa57WUUxjh28%3D&product=jira) and pick your Jira Cloud site.
+2. Open any issue, click the **Apps** button next to the issue title and choose **Done-When Gatekeeper**.
+   The panel opens under the description and checks the issue straight away.
+3. For the agent: open Rovo chat in Jira (the site needs Rovo — Jira Standard or above, or a Forge demo site) and choose **Done-When Gatekeeper**, or type `/ai` in an issue
    and pick it. Try "Is this issue ready to build?" on an open issue.
 4. Create a new issue with a one-line description; within about a minute it has the label
    `needs-done-when`.
